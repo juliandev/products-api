@@ -16,7 +16,8 @@ docker run --rm --name products-api -p 127.0.0.1:8000:8000 --read-only --cap-dro
 
 ```bash
 python3.13 -m venv .venv
-.venv/bin/pip install --require-hashes -r requirements-dev.txt
+.venv/bin/pip install --require-hashes -r requirements.txt
+.venv/bin/pip install pytest==9.2.0 pytest-cov==7.1.0 httpx2==2.18.4 pip-audit==2.10.1
 .venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1 --no-access-log --no-server-header --no-proxy-headers
 .venv/bin/python -m pytest --cov
 .venv/bin/pip-audit -r requirements.txt --require-hashes --disable-pip
@@ -26,7 +27,7 @@ Sin Python 3.13 en el equipo, las pruebas se pueden correr en un contenedor:
 
 ```bash
 docker run --rm -v "$PWD":/w:ro -w /w python:3.13-slim-trixie sh -c \
-  "pip install -q --require-hashes -r requirements-dev.txt && python -m pytest --cov"
+  "pip install -q --require-hashes -r requirements.txt && pip install -q pytest==9.2.0 pytest-cov==7.1.0 httpx2==2.18.4 && python -m pytest --cov"
 ```
 
 ## Contrato
@@ -83,11 +84,12 @@ docker run --rm -v /tmp/products-api.tar:/img.tar:ro \
 
 ## Dependencias
 
-Los lockfiles se generan con `pip-tools==7.7.0` en Python 3.13:
+`requirements.txt` contiene solo las dependencias de ejecución, fijadas y con hashes. Las de pruebas y auditoría van fijadas en los comandos de "Uso local".
+
+Para regenerarlo, con `pip-tools==7.7.0` en Python 3.13:
 
 ```bash
-pip-compile --generate-hashes --strip-extras -o requirements.txt requirements.in
-pip-compile --generate-hashes --strip-extras --allow-unsafe -o requirements-dev.txt requirements-dev.in
+printf 'fastapi==0.170.1\npydantic==2.14.4\nuvicorn==0.58.0\n' | pip-compile --generate-hashes --strip-extras -o requirements.txt -
 ```
 
 ## Limitaciones
