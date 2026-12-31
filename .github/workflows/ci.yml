@@ -1,0 +1,102 @@
+# Integración continua para products-api (FastAPI).
+# Ubicación en el repositorio: .github/workflows/ci.yml
+#
+# Basado en las plantillas oficiales de GitHub "Python application" y
+# "CodeQL Advanced" (https://github.com/actions/starter-workflows).
+# Solo usa actions mantenidas por GitHub (organizaciones "actions" y "github").
+
+name: CI products-api
+
+on:
+  push:
+    branches: ["master", "develop"]
+  pull_request:
+    branches: ["master", "develop"]
+  workflow_dispatch:
+
+# Privilegio mínimo para el GITHUB_TOKEN.
+permissions:
+  contents: read
+
+# Cancela ejecuciones anteriores de la misma rama o pull request.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Lint, pruebas y auditoría
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v7
+
+      - name: Configurar Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"  # la misma versión que el Dockerfile y el README
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Instalar dependencias de ejecución
+        run: python -m pip install --require-hashes -r requirements.txt
+
+      # Versiones del README, sección "Uso local"; Ruff se agrega para el lint.
+      - name: Instalar herramientas de CI
+        run: >-
+          python -m pip install
+          pytest==9.2.0
+          pytest-cov==7.1.0
+          httpx2==2.18.4
+          pip-audit==2.10.1
+          ruff==0.17.8
+
+      # Solo errores reales: sintaxis (E9) y Pyflakes (F).
+      - name: Lint con Ruff
+        run: ruff check --select=E9,F --output-format=github .
+
+      # El paquete medido y el mínimo del 90 % se definen en pyproject.toml.
+      - name: Ejecutar pruebas con cobertura
+        run: >-
+          python -m pytest --cov
+          --junitxml=reports/junit.xml
+          --cov-report=term-missing
+          --cov-report=xml:reports/coverage.xml
+
+      - name: Auditar dependencias
+        if: ${{ !cancelled() }}
+        run: pip-audit -r requirements.txt --require-hashes --disable-pip
+
+      - name: Guardar reportes
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: reportes-pruebas
+          path: reports/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  codeql:
+    name: Análisis de seguridad con CodeQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read           # necesario en repositorios privados
+      packages: read          # para descargar paquetes de CodeQL privados o internos
+      security-events: write  # para publicar los resultados en la pestaña Security
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v7
+
+      - name: Inicializar CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: python
+          build-mode: none
+
+      - name: Ejecutar el análisis de CodeQL
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:python"
